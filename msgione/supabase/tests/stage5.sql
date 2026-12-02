@@ -18,6 +18,7 @@ declare
   ca uuid:=gen_random_uuid();
   ad uuid:=gen_random_uuid();
   pid uuid;
+  pid2 uuid;
   cm uuid;
   cid uuid;
 begin
@@ -38,6 +39,8 @@ begin
   perform pg_temp.as_(bo);
   assert pg_temp.n('select count(*) from public.posts')=1,'verified peer cannot see community post';
   assert pg_temp.n(format('select count(*) from public.comments where post_id=%L',pid))=1,'verified peer cannot see comment';
+  insert into public.posts(author_id,category,body) values(bo,'Career advice','Second post') returning id into pid2;
+  assert pg_temp.fails(format($q$insert into public.comments(post_id,parent_id,author_id,body) values(%L,%L,auth.uid(),'cross-post reply')$q$,pid2,cm)),'reply can attach to a comment on a different post';
   insert into public.saved_items(user_id,kind,ref_id) values(bo,'post',pid);
 
   perform pg_temp.as_(ca);
@@ -47,9 +50,10 @@ begin
 
   perform pg_temp.as_(al);
   insert into public.connections(requester_id,addressee_id,status) values(al,bo,'pending');
+  assert pg_temp.n(format($q$with changed as(update public.connections set status='accepted' where requester_id=%L and addressee_id=%L returning 1) select count(*) from changed$q$,al,bo))=0,'requester can accept their own request';
   perform pg_temp.as_(bo);
   update public.connections set status='accepted' where requester_id=al and addressee_id=bo;
-  perform pg_temp.as_(bo);
+  assert pg_temp.n('select count(*) from public.connections where status=''accepted''')=1,'recipient could not accept request';
   select public.start_conversation(al) into cid;
   insert into public.messages(conversation_id,sender_id,body) values(cid,bo,'stage5 private message');
   update public.conversation_members set last_read_at=now() where conversation_id=cid and user_id=bo;

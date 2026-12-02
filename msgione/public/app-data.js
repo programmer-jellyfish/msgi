@@ -48,16 +48,16 @@ P.people=function(){const F=S.fl||{},f=DD.facets||{y:[],d:[],c:[],m:[]};
 async function dprof(id){const p=DD.rows.find(x=>x.id===id);if(!p)return;const c=DD.conn[id];let ct="";
   if(c&&c.status==="accepted"){const r=await sb.rpc("get_contact",{target:id});const d=r.data&&r.data[0];ct=`<tr><th>Email</th><td>${d&&d.email?esc(d.email):"<span class='mut'>Not shared</span>"}</td></tr><tr><th>Mobile</th><td>${d&&d.mobile?esc(d.mobile):"<span class='mut'>Not shared</span>"}</td></tr>`}
   else ct=`<tr><th>Contact</th><td class="mut">Private until you are connected and they choose to share</td></tr>`;
-  const msg=c&&c.status==="accepted"?`<button class="btn s" onclick="closeM();startConversationStage5('${p.id}')">Message</button>`:"";
+  const msg=`<button class="btn s" onclick="closeM();startConversationStage5('${p.id}')">Message</button>`;
   modal(`<div class="row">${avs(p.full_name,56)}<div><h3>${esc(p.full_name)}</h3><span class="pill ok">✓ Verified alumnus</span></div></div><p>${esc(p.bio||"")}</p><table><tr><th>Academic</th><td>${esc(p.department||"")} · ${esc(p.joining_year||"")}–${esc(p.graduation_year||"")}</td></tr><tr><th>Professional</th><td>${esc([p.designation,p.organisation].filter(Boolean).join(", ")||"Not added")}</td></tr><tr><th>Domain</th><td>${esc(p.domain||"Not added")}</td></tr><tr><th>Location</th><td>${p.city?esc(p.city+", "+(p.country||"")):"Not shared"}</td></tr>${ct}</table><div class="row wr" style="margin:10px 0">${pls(p.skills)} ${pls(p.interests)}</div><div class="row" style="margin-top:12px">${msg}</div>`) }
 
 /* ---------- connections ---------- */
 async function conReq(id){await guard(async()=>{const u=await currentUser();
   const r=await sb.from("connections").insert({requester_id:u.id,addressee_id:id}).select().single();if(r.error)return toast(r.error.code==="23505"?"A request already exists":r.error.message);
   DD.conn[id]={id:r.data.id,status:"pending",mine:true};toast("Connection request sent");R()})}
-async function conCancel(id){await guard(async()=>{const r=await sb.from("connections").delete().eq("id",DD.conn[id].id);if(r.error)return toast(r.error.message);toast("Request cancelled");dre()})}
-async function conAccept(id){await guard(async()=>{const r=await sb.from("connections").update({status:"accepted"}).eq("id",DD.conn[id].id);if(r.error)return toast(r.error.message);toast("You are now connected");dre()})}
-async function conDecline(id){await guard(async()=>{const r=await sb.from("connections").delete().eq("id",DD.conn[id].id);if(r.error)return toast(r.error.message);toast("Request declined");dre()})}
+async function conCancel(id){await guard(async()=>{const c=DD.conn[id];if(!c)return toast("Connection request is no longer available");const r=await sb.from("connections").delete().eq("id",c.id).select("id").maybeSingle();if(r.error)return toast(r.error.message);if(!r.data)return toast("Request is no longer available; refresh the directory");toast("Request cancelled");dre()})}
+async function conAccept(id){await guard(async()=>{const c=DD.conn[id];if(!c||c.mine)return toast("This connection request can no longer be accepted");const r=await sb.from("connections").update({status:"accepted"}).eq("id",c.id).select("id").maybeSingle();if(r.error)return toast(r.error.message);if(!r.data)return toast("Request is no longer available; refresh the directory");toast("You are now connected");dre()})}
+async function conDecline(id){await guard(async()=>{const c=DD.conn[id];if(!c||c.mine)return toast("This connection request can no longer be declined");const r=await sb.from("connections").delete().eq("id",c.id).select("id").maybeSingle();if(r.error)return toast(r.error.message);if(!r.data)return toast("Request is no longer available; refresh the directory");toast("Request declined");dre()})}
 
 /* ---------- my profile ---------- */
 async function loadMine(){MY.busy=true;try{const u=await currentUser();
