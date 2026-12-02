@@ -1,7 +1,6 @@
 /* MSGI One – Stage 5: community and messaging. */
 const CD={ready:false,busy:false,posts:[],comments:{},reactions:{},saved:new Set(),profiles:{},attachments:{}};
 const IX={ready:false,busy:false,convs:[],messages:{},current:null,presence:{}};
-let stage5Presence=null;
 let stage5MessageChannel=null;
 let stage5ConnectionChannel=null;
 let stage5RealtimeUser=null;
@@ -262,7 +261,7 @@ async function startConversationStage5(id){
 function clearStage5Session(){
   stage5SessionGeneration++;
   CD.ready=false;CD.busy=false;CD.posts=[];CD.comments={};CD.reactions={};CD.saved.clear();CD.profiles={};CD.attachments={};
-  IX.ready=false;IX.busy=false;IX.convs=[];IX.messages={};IX.current=null;IX.presence={};IX.profiles={};
+  IX.ready=false;IX.busy=false;IX.convs=[];IX.messages={};IX.current=null;IX.profiles={};
   DD.ready=false;DD.busy=false;DD.rows=[];DD.conn={};DD.facets=null;
   MY.ready=false;MY.busy=false;MY.p=null;
 }
@@ -276,15 +275,7 @@ async function setupStage5Realtime(){
     if(stage5RealtimeUser===u.id&&stage5MessageChannel)return;
     stage5RealtimeUser=u.id;
     stage5RealtimeConnected=false;
-    for(const ch of [stage5Presence,stage5MessageChannel,stage5ConnectionChannel])if(ch)await sb.removeChannel(ch);
-    stage5Presence=sb.channel("msgi-presence",{config:{presence:{key:u.id}}});
-    stage5Presence.on("presence",{event:"sync"},()=>{IX.presence=stage5Presence.presenceState();_R_STAGE5();});
-    stage5Presence.subscribe(async status=>{
-      if(status==="SUBSCRIBED"){
-        const active=await currentUser();
-        if(active?.id===u.id)await stage5Presence.track({user_id:u.id,online_at:new Date().toISOString()});
-      }
-    });
+    for(const ch of [stage5MessageChannel,stage5ConnectionChannel])if(ch)await sb.removeChannel(ch);
     stage5MessageChannel=sb.channel(`msgi-messages-${u.id}`)
       .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},()=>{if(S.pg==="inbox"){IX.ready=false;R()}})
       .on("postgres_changes",{event:"UPDATE",schema:"public",table:"conversation_members"},()=>{if(S.pg==="inbox"){IX.ready=false;R()}});
@@ -309,8 +300,8 @@ function connectionChangedStage5(){
 }
 
 function resetStage5Realtime(){
-  for(const ch of [stage5Presence,stage5MessageChannel,stage5ConnectionChannel])if(ch)sb.removeChannel(ch);
-  stage5Presence=null;stage5MessageChannel=null;stage5ConnectionChannel=null;stage5RealtimeUser=null;
+  for(const ch of [stage5MessageChannel,stage5ConnectionChannel])if(ch)sb.removeChannel(ch);
+  stage5MessageChannel=null;stage5ConnectionChannel=null;stage5RealtimeUser=null;
   stage5RealtimeConnected=false;
   clearStage5Session();
 }
@@ -323,8 +314,7 @@ P.inbox=function(){
     return `<div class="row" style="padding:10px 0;cursor:pointer" onclick="openConversationStage5('${c.id}')">${avs(p?.full_name||"Alumnus")}<div style="flex:1"><b>${esc(p?.full_name||"Alumnus")}</b><div class="sm mut">${esc(latest)}</div></div>${c.unread?'<span class="pill o">New</span>':""}</div>`;
   }).join("")}</div><div class="card cc">${active?(()=>{
     const p=IX.profiles?.[active.other_id];
-    const online=Object.values(IX.presence||{}).some(rows=>rows.some(r=>r.user_id===active.other_id));
-    return `<button class="lk" onclick="IX.current=null;R()">← Back</button><b>${esc(p?.full_name||"Alumnus")}</b> <span class="pill ${online?"ok":"w"}">${online?"Online":"Offline"}</span><div style="min-height:160px">${(IX.messages[active.id]||[]).map((x,i)=>{
+    return `<button class="lk" onclick="IX.current=null;R()">← Back</button><b>${esc(p?.full_name||"Alumnus")}</b><div style="min-height:160px">${(IX.messages[active.id]||[]).map((x,i)=>{
       const mine=x.sender_id===ME.id;
       return `<p class="card" style="margin:8px 0;${mine?"text-align:right":""}">${esc(x.body)}</p>`;
     }).join("")||'<p class="mut sm">No messages yet.</p>'}</div><div class="row"><input id="mi" maxlength="4000" placeholder="Write a message"><button class="btn" onclick="sendMessageStage5()">Send</button></div>`;

@@ -1,7 +1,7 @@
 -- mirror Supabase default table grants (RLS then does the filtering)
 do $$declare t text;begin for t in select tablename from pg_tables where schemaname='public' loop execute format('grant all on public.%I to authenticated',t);end loop;
 grant usage on all sequences in schema public to authenticated;grant select on storage.buckets to authenticated;grant all on storage.objects to authenticated;end$$;
-create function pg_temp.as_(u uuid) returns void language plpgsql as $$begin perform set_config('request.jwt.claim.sub',coalesce(u::text,''),false);reset role;set role authenticated;end$$;
+create function pg_temp.as_(u uuid) returns void language plpgsql as $$begin perform set_config('request.jwt.claim.sub',coalesce(u::text,''),false);perform set_config('request.jwt.claims',jsonb_build_object('sub',coalesce(u::text,''),'aal','aal2')::text,false);reset role;set role authenticated;end$$;
 create function pg_temp.su() returns void language plpgsql as $$begin reset role;end$$;
 create function pg_temp.fails(q text) returns boolean language plpgsql as $$begin execute q;return false;exception when others then return true;end$$;
 create function pg_temp.n(q text) returns bigint language plpgsql as $$declare c bigint;begin execute q into c;return c;end$$;

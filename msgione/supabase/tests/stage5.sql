@@ -1,6 +1,9 @@
+grant all on storage.objects to authenticated;
+
 create function pg_temp.as_(u uuid) returns void language plpgsql as $$
 begin
   perform set_config('request.jwt.claim.sub',u::text,false);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',u::text,'aal','aal2')::text,false);
   reset role;
   set role authenticated;
 end$$;
@@ -21,6 +24,7 @@ declare
   pid2 uuid;
   cm uuid;
   cid uuid;
+  rid uuid;
 begin
   insert into auth.users(id,email) values
     (al,'stage5-alice@x.com'),(bo,'stage5-bob@x.com'),
@@ -31,12 +35,28 @@ begin
     (bo,'STAGE5-BOB','CS',2014,2018,'verified'),
     (ca,'STAGE5-CAROL','CS',2014,2018,'pending');
 
+  reset role;
+  insert into public.chapters(id,name,category,created_by,status)
+    values(gen_random_uuid(),'Stage 5 private chapter','Interest',al,'approved');
+  insert into public.chapter_members(chapter_id,user_id)
+    select id,al from public.chapters where name='Stage 5 private chapter';
+  insert into public.chapter_resources(chapter_id,uploader_id,title,file_path)
+    select id,al,'Private guide',al::text||'/private-guide.pdf'
+    from public.chapters where name='Stage 5 private chapter';
+  insert into storage.objects(bucket_id,name)
+    values('chapter-resources',al::text||'/private-guide.pdf');
+  insert into storage.objects(bucket_id,name)
+    values('verification-docs',ca::text||'/verification.pdf');
+
   perform pg_temp.as_(al);
+  assert pg_temp.n('select count(*) from storage.objects where bucket_id=''chapter-resources''')=1,'chapter member cannot read resource';
   insert into public.posts(author_id,category,body) values(al,'Career advice','Stage 5 post') returning id into pid;
   insert into public.comments(post_id,author_id,body) values(pid,al,'Stage 5 comment') returning id into cm;
   insert into public.reactions(post_id,user_id,kind) values(pid,al,'like');
+  select public.report_content('post',pid,'Stage 5 security test') into rid;
 
   perform pg_temp.as_(bo);
+  assert pg_temp.n('select count(*) from storage.objects where bucket_id=''chapter-resources''')=0,'non-member reads chapter resource';
   assert pg_temp.n('select count(*) from public.posts')=1,'verified peer cannot see community post';
   assert pg_temp.n(format('select count(*) from public.comments where post_id=%L',pid))=1,'verified peer cannot see comment';
   insert into public.posts(author_id,category,body) values(bo,'Career advice','Second post') returning id into pid2;
@@ -65,10 +85,21 @@ begin
   assert pg_temp.n('select count(*) from public.conversations')=0,'outsider sees conversations';
 
   perform pg_temp.as_(ad);
+  assert public.is_admin_mfa(),'AAL2 admin not recognized';
+  assert pg_temp.n(format('select count(*) from public.reports where id=%L',rid))=1,'AAL2 admin cannot read report snapshot';
+  assert pg_temp.n('select count(*) from storage.objects where bucket_id=''verification-docs''')=1,'AAL2 admin cannot read verification document';
   assert pg_temp.n('select count(*) from public.messages')=0,'admin reads messages';
   assert pg_temp.n('select count(*) from public.conversations')=0,'admin sees conversations';
   assert pg_temp.n('select count(*) from public.saved_items')=0,'admin sees saved items';
-  assert pg_temp.n(format('select count(*) from public.reports where target_id=%L',pid))=0,'admin bypasses report snapshot';
+  assert pg_temp.n(format('select count(*) from public.reports where target_id=%L',pid))=1,'AAL2 admin cannot read reported-content snapshot';
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ad::text,'aal','aal1')::text,false);
+  assert not public.is_admin_mfa(),'AAL1 admin passes MFA gate';
+  assert pg_temp.n('select count(*) from public.admin_verification_queue')=0,'AAL1 admin reads verification queue';
+  assert (select public.admin_stats()) is null,'AAL1 admin reads admin statistics';
+  assert pg_temp.n(format('select count(*) from public.reports where id=%L',rid))=0,'AAL1 admin reads report snapshot';
+  assert pg_temp.fails(format($q$select public.resolve_report(%L,'dismiss')$q$,rid)),'AAL1 admin resolves report';
+  assert pg_temp.n('select count(*) from storage.objects where bucket_id=''chapter-resources''')=0,'non-member admin reads chapter resource';
+  assert pg_temp.n('select count(*) from storage.objects where bucket_id=''verification-docs''')=0,'AAL1 admin reads verification document';
 
   raise notice 'STAGE 5 PRIVACY TESTS PASSED';
 end$$;

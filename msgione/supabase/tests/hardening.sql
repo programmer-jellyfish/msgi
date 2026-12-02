@@ -1,4 +1,5 @@
-create function pg_temp.as_(u uuid) returns void language plpgsql as $$begin perform set_config('request.jwt.claim.sub',u::text,false);reset role;set role authenticated;end$$;
+create function pg_temp.as_(u uuid) returns void language plpgsql as $$begin perform set_config('request.jwt.claim.sub',u::text,false);
+perform set_config('request.jwt.claims',jsonb_build_object('sub',u::text,'aal','aal2')::text,false);reset role;set role authenticated;end$$;
 create function pg_temp.fails(q text) returns boolean language plpgsql as $$begin execute q;return false;exception when others then return true;end$$;
 do $$ declare a uuid:=gen_random_uuid();b uuid:=gen_random_uuid();c uuid:=gen_random_uuid();m uuid;n bigint; begin
  insert into auth.users(id,email) values(a,'a@x'),(b,'b@x'),(c,'c@x');

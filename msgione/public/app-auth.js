@@ -17,8 +17,15 @@ function clearDraft(){try{localStorage.removeItem(DK)}catch(e){}}
 async function currentUser(){const{data:{session}}=await sb.auth.getSession();return session?session.user:null}
 async function enter(){
   const u=await currentUser();if(!u)return set({v:"landing"});
-  const{data:adm}=await sb.rpc("is_admin");
-  if(adm){S.adm=1;return set({v:"app",role:"admin",pg:"dash"})}
+  const{data:adm,error:adminError}=await sb.rpc("is_admin");
+  if(adminError)throw adminError;
+  if(adm){
+    S.adm=1;
+    const{data:assurance,error}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if(error)throw error;
+    if(assurance.currentLevel!=="aal2")return beginAdminMfa();
+    return set({v:"app",role:"admin",pg:"dash"});
+  }
   const{data:r,error}=await sb.from("registrations").select("*").eq("user_id",u.id).maybeSingle();
   if(error)return toast(errMsg(error));
   if(!r){ // signed in but never finished registration
@@ -50,10 +57,57 @@ function doLogin(admin){guard(async()=>{
     }
     return toast(error.message);
   }
-  const{data:adm}=await sb.rpc("is_admin");
+  const{data:adm,error:adminError}=await sb.rpc("is_admin");if(adminError)throw adminError;
   if(admin&&!adm){await sb.auth.signOut();return toast("This account is not a college administrator")}
   if(!admin&&adm){await sb.auth.signOut();return toast("Administrators: use College admin sign in")}
+  if(adm)return beginAdminMfa();
   await enter();})}
+
+async function beginAdminMfa(){
+  const{data:assurance,error:assuranceError}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(assuranceError)throw assuranceError;
+  if(assurance.currentLevel==="aal2")return set({v:"app",role:"admin",pg:"dash",adm:1});
+
+  const{data:factors,error:listError}=await sb.auth.mfa.listFactors();
+  if(listError)throw listError;
+  const verified=(factors.totp||[]).find(f=>f.status==="verified");
+  let factorId,qrCode="",secret="";
+  if(verified)factorId=verified.id;
+  else{
+    for(const factor of (factors.totp||[]).filter(f=>f.status!=="verified")){
+      const{error}=await sb.auth.mfa.unenroll({factorId:factor.id});
+      if(error)throw error;
+    }
+    const{data:enrolled,error:enrollError}=await sb.auth.mfa.enroll({
+      factorType:"totp",
+      friendlyName:"MSGI One admin authenticator"
+    });
+    if(enrollError)throw enrollError;
+    factorId=enrolled.id;
+    qrCode=enrolled.totp.qr_code;
+    secret=enrolled.totp.secret;
+  }
+  const{data:challenge,error:challengeError}=await sb.auth.mfa.challenge({factorId});
+  if(challengeError)throw challengeError;
+  S.adminMfa={factorId,challengeId:challenge.id,qrCode,secret};
+  set({v:"admin_mfa",role:"admin",adm:1});
+}
+
+function adminMfaPage(){
+  const m=S.adminMfa||{};
+  return `<div class="wrap" style="max-width:520px;padding-top:32px"><div class="logo"><span class="mk">M1</span>MSGI One</div><div class="card"><span class="pill w">College admin · MFA required</span><h2 style="margin:12px 0">Secure administrator sign-in</h2>${m.qrCode?`<p class="mut">Scan this QR code with an authenticator app, then enter its six-digit code.</p><img alt="Authenticator enrollment QR code" src="${esc(m.qrCode)}" style="display:block;width:220px;max-width:100%;margin:16px auto"><p class="sm mut">If scanning is unavailable, enter this setup key in your authenticator app:</p><code>${esc(m.secret)}</code>`:`<p class="mut">Enter the current six-digit code from your authenticator app.</p>`}<label for="admin_mfa_code">Authenticator code</label><input id="admin_mfa_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000"><br><br><button class="btn" onclick="verifyAdminMfa()">Verify and continue</button> <button class="btn s" onclick="signOut()">Cancel</button><p class="sm mut">Administrator access is blocked until this code is verified.</p></div></div>`;
+}
+
+function verifyAdminMfa(){guard(async()=>{
+  const code=val("admin_mfa_code");
+  if(!/^\d{6}$/.test(code))return toast("Enter the six-digit authenticator code");
+  const m=S.adminMfa;
+  if(!m?.factorId||!m?.challengeId)return toast("MFA challenge expired. Sign in again.");
+  const{error}=await sb.auth.mfa.verify({factorId:m.factorId,challengeId:m.challengeId,code});
+  if(error)return toast(error.message);
+  S.adminMfa=null;
+  await enter();
+})}
 function forgot(){modal(`<h3>Reset password</h3><p class="mut">Enter your email and we will send a reset link.</p><input id="fe" type="email" placeholder="Email"><br><br><button class="btn" onclick="doForgot()">Send reset link</button>`)}
 function doForgot(){guard(async()=>{const e=val("fe");if(!e)return toast("Enter your email");
   const{error}=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.origin+location.pathname});
@@ -128,4 +182,4 @@ function upDoc(){guard(async()=>{const f=$("#vd").files[0];if(!f)return toast("C
   toast("Document submitted");await enter()})}
 
 /* ---------- start ---------- */
-(async()=>{try{if(await currentUser())await enter();else R()}catch(e){R()}})();
+(async()=>{try{if(await currentUser())await enter();else R()}catch(e){toast(errMsg(e));R()}})();

@@ -3,6 +3,7 @@
 - Email: Supabase sends its default confirmation email (a link). Tap Confirm, return to the site, press Continue. No template edit needed.
 - Supabase creates an Auth user when signup starts, before email confirmation. If you leave before finishing registration, retrying that email will offer a confirmation resend or sign-in. The remaining registration fields are held in a browser draft until submission; the password is not saved in that draft.
 - Mobile: number is saved but not verified (no SMS provider yet).
+- Admins: apply `20261202000100_security_assurance.sql` before provisioning/using admin accounts. Admin sign-in requires a TOTP authenticator and the database rejects administrative access until the session reaches AAL2. Test the factor recovery/re-enrollment process before production and maintain a separately provisioned emergency administrator under college policy.
 - Codespaces test URL: `https://fluffy-dollop-x5qq456xprj9h6vj5-3000.app.github.dev`
 - Authentication > URL Configuration:
   - Add `https://fluffy-dollop-x5qq456xprj9h6vj5-3000.app.github.dev`
