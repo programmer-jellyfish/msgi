@@ -10,15 +10,17 @@ Static HTML/CSS/vanilla-JS frontend (`public/`) on Vercel, backed by Supabase (P
 | 3 | Admin verification queue | **Deferred** until the college provides official alumni records (mobile OTP also deferred) |
 | 4 | Profile, directory, connections | **Built** (`public/app-data.js`) |
 | 5 | Community, messaging, comments, connections | **Built; apply latest Stage 5 migrations and verify with two alumni accounts** |
-| 6 | Chapters, events, mentorship, opportunities, contributions, notifications | Next |
-| 7 | Storage uploads, in-app and Web Push notifications, Edge Functions | Pending |
+| 6 | Chapters, events, mentorship, opportunities, contributions, notifications and admin content tools | **Built; apply Stage 6 migration and test** |
+| 7 | Storage uploads, Web Push notifications, Edge Functions | Pending |
 | 8 | Vercel deploy, Median.co checks, SETUP_GUIDE | Pending |
 
-Some modules in `public/index.html` remain prototype-only; Stages 2, 4 and 5 are wired to Supabase.
+Some overview, places, verification, alumni-management, storage-upload and push-notification features remain prototype-only or deferred; Stages 2, 4, 5 and 6 are wired to Supabase.
 
 Before Stage 5 live testing, apply the new files in `supabase/migrations/` in timestamp order, including `20261202000000_stage5_reliability.sql`. It adds live connection updates and tightens nested-comment validation.
 
 For security assurance changes, also apply `20261202000100_security_assurance.sql`. Its admin MFA/AAL2 enforcement and chapter-resource policy are required in the live database. `vercel.json` adds CSP and anti-framing headers; these take effect on Vercel deployments.
+
+Stage 6 adds `20261202000200_stage6.sql`. Apply it after the security-assurance migration. It makes event registration capacity-safe, restricts mentorship status changes to a server-validated RPC, limits chapter member lists to members while exposing aggregate counts, and honors notification preferences. Verify with `supabase/tests/stage6.sql` after applying the schema and migrations to a local Postgres test database.
 
 ## Privacy model (enforced in the database)
 - Other users and admins can never read `profile_private` (mobile, postcode, exact location), `user_preferences`, saved items or push subscriptions.
