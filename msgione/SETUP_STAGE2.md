@@ -1,7 +1,13 @@
 # CURRENT SETUP (no SMTP, no SMS yet)
 `public/config.js` has `emailMode:"link"` and `skipSms:true`.
 - Email: Supabase sends its default confirmation email (a link). Tap Confirm, return to the site, press Continue. No template edit needed.
+- Supabase creates an Auth user when signup starts, before email confirmation. If you leave before finishing registration, retrying that email will offer a confirmation resend or sign-in. The remaining registration fields are held in a browser draft until submission; the password is not saved in that draft.
 - Mobile: number is saved but not verified (no SMS provider yet).
+- Codespaces test URL: `https://fluffy-dollop-x5qq456xprj9h6vj5-3000.app.github.dev`
+- Authentication > URL Configuration:
+  - Add `https://fluffy-dollop-x5qq456xprj9h6vj5-3000.app.github.dev`
+  - Add `https://fluffy-dollop-x5qq456xprj9h6vj5-3000.app.github.dev/**`
+  - Set the Site URL to the same Codespaces URL while testing.
 - Required: Authentication > URL Configuration: Site URL `http://localhost:3000`; Redirect URLs add both `http://localhost:3000` and `http://localhost:3000/**`.
 - Built-in Supabase email allows only a few emails per hour. Use a different email each test and do not retry rapidly.
 - Later (real launch): set up SMTP, edit the template as below, set `emailMode:"code"`, connect an SMS provider and set `skipSms:false`.

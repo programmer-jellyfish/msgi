@@ -93,6 +93,7 @@ async function addPostAttachmentUrls(paths){
 function newPostStage5(){
   modal(`<h3>Create a post</h3><textarea id="spx" rows="4" maxlength="5000" placeholder="Share with fellow alumni"></textarea><label>Topic</label><select id="spc">${CATS5.slice(1).map(c=>`<option>${esc(c)}</option>`).join("")}</select><label>Attachments (up to 4)</label><input id="spf" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"><br><br><button class="btn" onclick="createPostStage5()">Publish</button>`);
 }
+function newPost(){newPostStage5();}
 
 function createPostStage5(){guard(async()=>{
   const body=$("#spx").value.trim();if(!body)return toast("Write something first");

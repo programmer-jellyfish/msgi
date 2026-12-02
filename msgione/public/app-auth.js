@@ -7,6 +7,7 @@ const errMsg=e=>(e&&e.message)||"Something went wrong. Please try again.";
 let busy=false;
 async function guard(fn){if(busy)return;busy=true;try{await fn()}catch(e){toast(errMsg(e))}finally{busy=false}}
 const val=i=>{const e=$("#"+i);return e?e.value.trim():""};
+const isExistingSignup=e=>e&&(e.code==="user_already_exists"||/already\s+(registered|exists)/i.test(e.message||""));
 
 /* ---------- session routing ---------- */
 const DK="msgi_draft";
@@ -42,7 +43,13 @@ async function signOut(){await sb.auth.signOut();if(typeof DD!=="undefined"){DD.
 function login(){const a=S.adm;return `<div class="wrap" style="max-width:440px;padding-top:40px"><div class="logo"><span class="mk">M1</span>MSGI One</div><div class="card"><h2>${a?"College admin sign in":"Welcome back"}</h2><label>Email</label><input id="le" type="email" autocomplete="username"><label>Password</label><input id="lp" type="password" autocomplete="current-password"><div class="row bt" style="margin:14px 0"><button class="lk" onclick="forgot()">Forgot password?</button></div><button class="btn" style="width:100%" onclick="doLogin(${a?1:0})">Sign in</button><p class="sm mut" style="text-align:center">${a?`<button class="lk" onclick="set({adm:0})">Alumni sign in</button>`:`New here? <button class="lk" onclick="set({v:'reg',rs:0})">Register</button> · <button class="lk" onclick="set({adm:1})">Admin</button>`}</p></div></div>`}
 function doLogin(admin){guard(async()=>{
   const email=val("le"),password=$("#lp").value;if(!email||!password)return toast("Enter email and password");
-  const{error}=await sb.auth.signInWithPassword({email,password});if(error)return toast(error.message);
+  const{error}=await sb.auth.signInWithPassword({email,password});
+  if(error){
+    if(error.code==="email_not_confirmed"){
+      S.rd={...S.rd,em:email};S.emailRetry=true;return set({v:"reg",rs:2});
+    }
+    return toast(error.message);
+  }
   const{data:adm}=await sb.rpc("is_admin");
   if(admin&&!adm){await sb.auth.signOut();return toast("This account is not a college administrator")}
   if(!admin&&adm){await sb.auth.signOut();return toast("Administrators: use College admin sign in")}
@@ -57,11 +64,12 @@ function doNewPw(){guard(async()=>{const p=$("#np").value;if(p.length<8)return t
 
 /* ---------- registration ---------- */
 function otp(k){
+  if(k==="e"&&S.emailRetry)return `<p class="mut">This email may already have a signup waiting for confirmation. Resend the confirmation email, or sign in if you already confirmed it.</p><button class="btn" onclick="resend()">Resend confirmation email</button> <button class="btn s" onclick="set({v:'login'})">Sign in</button>`;
   if(k==="e"&&CFG.emailMode==="link")return `<p class="mut">We sent a confirmation link to <b>${S.rd.em||"your email"}</b>.</p><p class="mut sm">Open the email, tap <b>Confirm</b>, then come back here and press Continue. Check spam if you do not see it.</p><button class="lk" onclick="resend()">Resend email</button>`;
   if(k==="m"&&CFG.skipSms)return `<p class="mut sm">Mobile verification by SMS is switched off for now. Your number is saved but not verified.</p>`;
   return `<p class="mut">Enter the 6-digit code we sent you.</p><input id="otp" class="ocr" maxlength="6" inputmode="numeric" placeholder="······"><p id="oe" class="sm" style="color:var(--bad)"></p><button class="lk" onclick="resend()">Resend code</button>`}
 async function resend(){guard(async()=>{
-  if(S.rs===2){const{error}=await sb.auth.resend({type:"signup",email:S.rd.em,options:{emailRedirectTo:REDIR}});if(error)return toast(error.message);toast("Email sent again")}
+  if(S.rs===2){const{error}=await sb.auth.resend({type:"signup",email:S.rd.em,options:{emailRedirectTo:REDIR}});if(error)return toast(errMsg(error));S.emailRetry=false;R();toast("Resend requested. Check inbox and spam; delivery is not guaranteed.")}
   else{if(!S.phoneSent)return toast("Send the code first");const{error}=await sb.auth.updateUser({phone:S.phone});if(error)return toast(error.message);toast("New code sent by SMS")}})}
 
 function nx(){guard(async()=>{
@@ -72,10 +80,16 @@ function nx(){guard(async()=>{
     if(!d.rn||d.rn.length<4)return toast("Enter your registration number");
     const u=await currentUser();if(u)return set({rs:u.phone_confirmed_at?4:3});
     const{data,error}=await sb.auth.signUp({email:d.em,password:d.pw,options:{data:{full_name:d.fn},emailRedirectTo:REDIR}});
-    if(error)return toast(error.message);
-    if(data.user&&data.user.identities&&data.user.identities.length===0)return toast("An account with this email already exists. Please sign in.");
-    if(data.session)return set({rs:3});toast(CFG.emailMode==="link"?"We emailed you a confirmation link":"We emailed you a 6-digit code");return set({rs:2})}
-  if(s===2&&CFG.emailMode==="link"){if(await currentUser()){toast("Email confirmed");return set({rs:3})}return toast("Please open the link in your email first")}
+    if(error){
+      if(isExistingSignup(error)){S.emailRetry=true;return set({rs:2})}
+      return toast(error.message);
+    }
+    if(data.user&&data.user.identities&&data.user.identities.length===0){
+      S.emailRetry=true;
+      return set({rs:2});
+    }
+    if(data.session)return set({rs:3});toast(CFG.emailMode==="link"?"Signup started. Check your inbox and spam for the confirmation link.":"Signup started. Check your inbox and spam for the verification code.");return set({rs:2})}
+  if(s===2&&CFG.emailMode==="link"){if(await currentUser()){S.emailRetry=false;toast("Email confirmed");return set({rs:3})}return toast("Please open the link in your email first")}
   if(s===2){const t=val("otp");if(t.length<6){$("#oe").textContent="Enter the 6-digit code";return}
     const{error}=await sb.auth.verifyOtp({email:S.rd.em,token:t,type:"signup"});
     if(error){$("#oe").textContent="Incorrect or expired code. Try again or resend.";return}toast("Email verified");return set({rs:3})}
